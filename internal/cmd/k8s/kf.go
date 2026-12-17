@@ -10,8 +10,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/wangxiuwen/tssh/internal/core"
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/core"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // cmdKF — "kubectl port-forward but for all my services at once". Runs

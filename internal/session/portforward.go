@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/wangxiuwen/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/model"
 )
 
 // StartNativePortForward runs native port forwarding (blocking).

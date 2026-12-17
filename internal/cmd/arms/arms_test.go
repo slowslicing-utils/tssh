@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wangxiuwen/tssh/internal/aliyun"
-	"github.com/wangxiuwen/tssh/internal/grafana"
+	"github.com/slowslicing-utils/tssh/internal/aliyun"
+	"github.com/slowslicing-utils/tssh/internal/grafana"
 )
 
 func TestSeverityOrder(t *testing.T) {

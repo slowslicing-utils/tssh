@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wangxiuwen/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/model"
 )
 
 func newTestARMSClient(response string, err error) *ARMSClient {
@@ -254,14 +254,14 @@ func TestDiscoverGrafanaConfig_DefaultProtocol(t *testing.T) {
 
 func TestPrometheusDirectURL(t *testing.T) {
 	url := PrometheusDirectURL("cn-beijing", "mytoken123")
-	expected := "http://cn-beijing.arms.aliyuncs.com:9090/api/v1/prometheus/mytoken123"
+	expected := "https://cn-beijing.arms.aliyuncs.com:9090/api/v1/prometheus/mytoken123"
 	if url != expected {
 		t.Errorf("expected %s, got %s", expected, url)
 	}
 }
 
 func TestPrometheusDirectQuery_Success(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query().Get("query")
 		if q != "up" {
 			t.Errorf("expected query=up, got %s", q)
@@ -270,7 +270,7 @@ func TestPrometheusDirectQuery_Success(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	data, err := PrometheusDirectQuery(ts.URL, "up")
+	data, err := prometheusQuery(ts.Client(), ts.URL, "up")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -280,13 +280,13 @@ func TestPrometheusDirectQuery_Success(t *testing.T) {
 }
 
 func TestPrometheusDirectQuery_HTTPError(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(500)
 		w.Write([]byte("internal error"))
 	}))
 	defer ts.Close()
 
-	_, err := PrometheusDirectQuery(ts.URL, "up")
+	_, err := prometheusQuery(ts.Client(), ts.URL, "up")
 	if err == nil {
 		t.Error("expected error for 500 response")
 	}

@@ -6,15 +6,16 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/wangxiuwen/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/model"
 )
 
 func newTestServer(handler http.HandlerFunc) (*httptest.Server, *Client) {
-	ts := httptest.NewServer(handler)
+	ts := httptest.NewTLSServer(handler)
 	client := NewClient(&model.GrafanaConfig{
 		Endpoint: ts.URL,
 		Token:    "test-token",
 	})
+	client.http.Transport = ts.Client().Transport
 	return ts, client
 }
 

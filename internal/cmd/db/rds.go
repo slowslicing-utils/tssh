@@ -6,17 +6,16 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"strconv"
 	"strings"
 	"text/tabwriter"
 
 	"golang.org/x/term"
 
-	"github.com/wangxiuwen/tssh/internal/aliyun"
-	"github.com/wangxiuwen/tssh/internal/core"
-	"github.com/wangxiuwen/tssh/internal/model"
-	"github.com/wangxiuwen/tssh/internal/session"
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/aliyun"
+	"github.com/slowslicing-utils/tssh/internal/core"
+	"github.com/slowslicing-utils/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/session"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // RDS is the package entry point — same fall-through pattern as Redis:
@@ -278,37 +277,15 @@ func cmdRDSConnect(args []string) {
 	shared.Fatal(err, "create client")
 
 	localPort := 13306
-	socatPort := 19901
-	host := found.ConnectionString
-	// host comes from Aliyun RDS ConnectionString; unlikely to be hostile but
-	// shell-quoting it costs nothing and keeps the pattern consistent with
-	// connect.go / fwd.go.
-	socatCmd := fmt.Sprintf("nohup socat TCP-LISTEN:%d,fork,reuseaddr TCP:'%s':3306 &>/dev/null & echo $!", socatPort, shared.ShellQuote(host))
-	result, err := aliyunClient.RunCommand(jumpHost.ID, socatCmd, 10)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "⚙️  安装 socat...")
-		aliyunClient.RunCommand(jumpHost.ID, "which socat || (apt-get install -y socat 2>/dev/null || yum install -y socat 2>/dev/null)", 30)
-		result, err = aliyunClient.RunCommand(jumpHost.ID, socatCmd, 10)
-		shared.Fatal(err, "start socat")
-	}
-	socatPid := strings.TrimSpace(shared.DecodeOutput(result.Output))
-	// echo $! should be numeric; non-numeric output means socat failed + remote
-	// emitted banner/error. Don't pass arbitrary text to kill — skip cleanup.
-	if _, convErr := strconv.Atoi(socatPid); convErr != nil {
-		socatPid = ""
-	}
-
-	defer func() {
-		if socatPid != "" {
-			aliyunClient.RunCommand(jumpHost.ID, fmt.Sprintf("kill %s 2>/dev/null", socatPid), 5)
-		}
-	}()
+	socatPort, _, cleanup, err := session.SetupSocatRelay(aliyunClient, jumpHost.ID, found.ConnectionString, 3306)
+	shared.Fatal(err, "启动中转")
+	defer cleanup()
 
 	// 5. Start local port forward to ECS socat port
 	stop, err := session.StartPortForwardBgWithCancel(config, jumpHost.ID, localPort, socatPort)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "❌ 端口转发失败: %v\n", err)
-		os.Exit(1)
+		return
 	}
 	defer stop()
 

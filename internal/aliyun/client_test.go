@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/aliyun/alibaba-cloud-sdk-go/services/ecs"
-	"github.com/wangxiuwen/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/model"
 )
 
 // --- Mock ECS API ---

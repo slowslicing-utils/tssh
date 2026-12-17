@@ -5,8 +5,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/wangxiuwen/tssh/internal/core"
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/core"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // Logs streams aggregated logs from all pods matching a k8s service /

@@ -10,8 +10,8 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/wangxiuwen/tssh/internal/core"
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/core"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // cmdRun starts multiple port-forwards and execs a child process with
@@ -26,6 +26,7 @@ import (
 //	MYSQL_HOST=127.0.0.1  MYSQL_PORT=54321  MYSQL_ADDR=127.0.0.1:54321
 //	REDIS_HOST=127.0.0.1  REDIS_PORT=54322  REDIS_ADDR=127.0.0.1:54322
 //	KAFKA_HOST=127.0.0.1  KAFKA_PORT=54323  KAFKA_ADDR=127.0.0.1:54323
+//
 // Run takes a --to spec, starts N port-forwards, then execs a child with
 // <NAME>_HOST / <NAME>_PORT / <NAME>_ADDR env vars pointing at 127.0.0.1.
 func Run(rt core.Runtime, args []string) {
@@ -182,7 +183,7 @@ func Run(rt core.Runtime, args []string) {
 		fmt.Fprintln(os.Stderr)
 	}
 
-	env := os.Environ()
+	env := shared.ChildEnv()
 	for _, t := range targets {
 		prefix := envPrefix(t.name)
 		env = append(env,
@@ -194,7 +195,7 @@ func Run(rt core.Runtime, args []string) {
 
 	// Exec child. We inherit stdio so tools like ./gradlew that detect TTY
 	// continue to work. Signal forwarding keeps Ctrl-C interactive.
-	c := exec.Command(childCmd[0], childCmd[1:]...)
+	c := shared.ExecCommand(childCmd[0], childCmd[1:]...)
 	c.Env = env
 	c.Stdin = os.Stdin
 	c.Stdout = os.Stdout

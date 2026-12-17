@@ -15,12 +15,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wangxiuwen/tssh/internal/aliyun"
-	"github.com/wangxiuwen/tssh/internal/cache"
-	"github.com/wangxiuwen/tssh/internal/config"
-	"github.com/wangxiuwen/tssh/internal/core"
-	"github.com/wangxiuwen/tssh/internal/model"
-	"github.com/wangxiuwen/tssh/internal/session"
+	"github.com/slowslicing-utils/tssh/internal/aliyun"
+	"github.com/slowslicing-utils/tssh/internal/cache"
+	"github.com/slowslicing-utils/tssh/internal/config"
+	"github.com/slowslicing-utils/tssh/internal/core"
+	"github.com/slowslicing-utils/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/session"
 )
 
 // Runtime wires up just enough of the tssh internals to satisfy core.Runtime
@@ -36,9 +36,9 @@ type Runtime struct {
 	// tssh (the full binary) wires the session.go / fwd.go versions; the
 	// slim binaries leave them nil for now and get a "not available yet"
 	// error when a subcommand reaches for them.
-	ExecInteractiveFn   func(cfg *model.Config, instanceID, cmd string) error
-	StartPortForwardFn  func(cfg *model.Config, instanceID string, lp, rp int) (func(), error)
-	StartSocatRelayFn   func(client *aliyun.Client, jumpID, host string, port int) (int, func(), error)
+	ExecInteractiveFn  func(cfg *model.Config, instanceID, cmd string) error
+	StartPortForwardFn func(cfg *model.Config, instanceID string, lp, rp int) (func(), error)
+	StartSocatRelayFn  func(client *aliyun.Client, jumpID, host string, port int) (int, func(), error)
 }
 
 // New builds a Runtime bound to the given profile. profile="" means "use
@@ -50,7 +50,7 @@ type Runtime struct {
 // but could swap in a no-op for a test binary).
 func New(profile string) *Runtime {
 	return &Runtime{
-		profile:            profile,
+		profile:            config.Resolve(profile),
 		ExecInteractiveFn:  session.ConnectSessionWithCommand,
 		StartPortForwardFn: session.StartPortForwardBgWithCancel,
 		StartSocatRelayFn: func(c *aliyun.Client, jumpID, host string, port int) (int, func(), error) {
@@ -71,12 +71,7 @@ func (r *Runtime) LoadConfig() *model.Config {
 	return cfg
 }
 
-func (r *Runtime) newCache() *cache.Cache {
-	if r.profile != "" {
-		return cache.NewWithProfile(r.profile)
-	}
-	return cache.New()
-}
+func (r *Runtime) newCache() *cache.Cache { return cache.NewWithProfile(config.CacheKey(r.profile)) }
 
 func (r *Runtime) LoadAllInstances() []model.Instance {
 	c := r.newCache()

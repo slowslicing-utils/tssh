@@ -1,9 +1,9 @@
 package main
 
 import (
-	cmdnet "github.com/wangxiuwen/tssh/internal/cmd/net"
-	"github.com/wangxiuwen/tssh/internal/session"
-	"github.com/wangxiuwen/tssh/internal/shared"
+	cmdnet "github.com/slowslicing-utils/tssh/internal/cmd/net"
+	"github.com/slowslicing-utils/tssh/internal/session"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // cmdFwd — delegate to internal/cmd/net (Phase 2 net-group extraction).

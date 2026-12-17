@@ -12,7 +12,7 @@ import (
 
 	"github.com/aliyun/alibaba-cloud-sdk-go/sdk/requests"
 	"github.com/aliyun/alibaba-cloud-sdk-go/services/ecs"
-	"github.com/wangxiuwen/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/model"
 )
 
 // ecsAPI defines the subset of ECS SDK methods we use — enables mocking in tests
@@ -84,16 +84,16 @@ func isThrottled(err error) bool {
 // 当 securityToken 非空时走 STS (CloudSSO / RamRoleArn 等) 路径, 否则用静态 AK.
 var ecsClientFactory = func(region, accessKeyID, accessKeySecret, securityToken string) (ecsAPI, error) {
 	if securityToken != "" {
-		return ecs.NewClientWithStsToken(region, accessKeyID, accessKeySecret, securityToken)
+		return secureClient(ecs.NewClientWithStsToken(region, accessKeyID, accessKeySecret, securityToken))
 	}
-	return ecs.NewClientWithAccessKey(region, accessKeyID, accessKeySecret)
+	return secureClient(ecs.NewClientWithAccessKey(region, accessKeyID, accessKeySecret))
 }
 
 // NewClient creates a new Aliyun ECS client from config
 func NewClient(cfg *model.Config) (*Client, error) {
 	api, err := ecsClientFactory(cfg.Region, cfg.AccessKeyID, cfg.AccessKeySecret, cfg.SecurityToken)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create ECS client: %w", err)
+		return nil, fmt.Errorf("failed to create ECS client: %w", safeError(err))
 	}
 	return &Client{api: api, region: cfg.Region}, nil
 }
@@ -110,7 +110,7 @@ func (a *Client) FetchAllInstances() ([]model.Instance, error) {
 
 		resp, err := a.api.DescribeInstances(req)
 		if err != nil {
-			return nil, fmt.Errorf("DescribeInstances failed: %w", err)
+			return nil, fmt.Errorf("DescribeInstances failed: %w", safeError(err))
 		}
 		for _, inst := range resp.Instances.Instance {
 			var privateIP, publicIP, eip string
@@ -155,7 +155,7 @@ func (a *Client) GetInstanceDetail(instanceID string) (*model.InstanceDetail, er
 	req.InstanceIds = fmt.Sprintf("[\"%s\"]", instanceID)
 	resp, err := a.api.DescribeInstances(req)
 	if err != nil {
-		return nil, err
+		return nil, safeError(err)
 	}
 	if len(resp.Instances.Instance) == 0 {
 		return nil, fmt.Errorf("instance not found: %s", instanceID)
@@ -177,7 +177,7 @@ func (a *Client) StopInstance(instanceID string) error {
 	req.InstanceId = instanceID
 	req.ForceStop = requests.NewBoolean(false)
 	_, err := a.api.StopInstance(req)
-	return err
+	return safeError(err)
 }
 
 // StartInstance starts an ECS instance
@@ -187,7 +187,7 @@ func (a *Client) StartInstance(instanceID string) error {
 	req.RegionId = a.region
 	req.InstanceId = instanceID
 	_, err := a.api.StartInstance(req)
-	return err
+	return safeError(err)
 }
 
 // RebootInstance reboots an ECS instance
@@ -198,7 +198,7 @@ func (a *Client) RebootInstance(instanceID string) error {
 	req.InstanceId = instanceID
 	req.ForceStop = requests.NewBoolean(false)
 	_, err := a.api.RebootInstance(req)
-	return err
+	return safeError(err)
 }
 
 // FetchInstanceByID fetches a single instance by ID
@@ -209,7 +209,7 @@ func (a *Client) FetchInstanceByID(instanceID string) ([]model.Instance, error) 
 	req.InstanceIds = fmt.Sprintf("[\"%s\"]", instanceID)
 	resp, err := a.api.DescribeInstances(req)
 	if err != nil {
-		return nil, err
+		return nil, safeError(err)
 	}
 	var result []model.Instance
 	for _, inst := range resp.Instances.Instance {
@@ -232,7 +232,7 @@ func (a *Client) StartSession(instanceID string) (wsURL, sessionID, token string
 	req.InstanceId = &[]string{instanceID}
 	resp, err := a.api.StartTerminalSession(req)
 	if err != nil {
-		return "", "", "", fmt.Errorf("StartTerminalSession failed: %w", err)
+		return "", "", "", fmt.Errorf("StartTerminalSession failed: %w", safeError(err))
 	}
 	return resp.WebSocketUrl, resp.SessionId, resp.SecurityToken, nil
 }
@@ -245,7 +245,7 @@ func (a *Client) StartPortForwardSession(instanceID string, port int) (wsURL, se
 	req.PortNumber = requests.NewInteger(port)
 	resp, err := a.api.StartTerminalSession(req)
 	if err != nil {
-		return "", "", "", fmt.Errorf("StartTerminalSession (port %d) failed: %w", port, err)
+		return "", "", "", fmt.Errorf("StartTerminalSession (port %d) failed: %w", port, safeError(err))
 	}
 	return resp.WebSocketUrl, resp.SessionId, resp.SecurityToken, nil
 }
@@ -289,12 +289,12 @@ func (a *Client) SubmitCommand(instanceID, command string, timeoutSec int) (stri
 			break
 		}
 		if !isThrottled(err) {
-			return "", fmt.Errorf("RunCommand failed: %w", err)
+			return "", fmt.Errorf("RunCommand failed: %w", safeError(err))
 		}
 		a.sleep(time.Duration(1<<uint(retry)) * time.Second)
 	}
 	if err != nil {
-		return "", fmt.Errorf("RunCommand failed (throttled): %w", err)
+		return "", fmt.Errorf("RunCommand failed (throttled): %w", safeError(err))
 	}
 	return resp.InvokeId, nil
 }
@@ -311,7 +311,7 @@ func (a *Client) RunCommand(instanceID, command string, timeoutSec int) (*model.
 	}
 	invokeID, err := a.SubmitCommand(instanceID, command, timeoutSec)
 	if err != nil {
-		return nil, err
+		return nil, safeError(err)
 	}
 	return a.waitForResult(invokeID, instanceID, timeoutSec)
 }
@@ -332,7 +332,7 @@ func (a *Client) FetchInvocation(invokeID, instanceID string) (*model.Invocation
 	}
 	resp, err := a.api.DescribeInvocationResults(req)
 	if err != nil {
-		return nil, fmt.Errorf("DescribeInvocationResults: %w", err)
+		return nil, fmt.Errorf("DescribeInvocationResults: %w", safeError(err))
 	}
 	if len(resp.Invocation.InvocationResults.InvocationResult) == 0 {
 		return nil, fmt.Errorf("invocation %s 未找到结果 (实例是否已重启/停止?)", invokeID)
@@ -365,7 +365,7 @@ func (a *Client) StopInvocation(invokeID string, instanceIDs []string) error {
 		req.InstanceId = &instanceIDs
 	}
 	if _, err := a.api.StopInvocation(req); err != nil {
-		return fmt.Errorf("StopInvocation: %w", err)
+		return fmt.Errorf("StopInvocation: %w", safeError(err))
 	}
 	return nil
 }
@@ -390,7 +390,7 @@ func (a *Client) waitForResult(invokeID, instanceID string, timeoutSec int) (*mo
 				a.sleep(2 * time.Second)
 				continue
 			}
-			return nil, err
+			return nil, safeError(err)
 		}
 		for _, result := range resp.Invocation.InvocationResults.InvocationResult {
 			switch result.InvocationStatus {
@@ -435,7 +435,7 @@ func (a *Client) SendFileContent(instanceID string, data []byte, remotePath, fil
 	req.Overwrite = "true"
 	_, err := a.api.SendFile(req)
 	if err != nil {
-		return fmt.Errorf("SendFile failed: %w", err)
+		return fmt.Errorf("SendFile failed: %w", safeError(err))
 	}
 	return nil
 }

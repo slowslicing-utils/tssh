@@ -2,11 +2,11 @@ package main
 
 // Type aliases — bridge to internal packages so all cmd files work unchanged
 import (
-	"github.com/wangxiuwen/tssh/internal/aliyun"
-	"github.com/wangxiuwen/tssh/internal/cache"
-	"github.com/wangxiuwen/tssh/internal/config"
-	"github.com/wangxiuwen/tssh/internal/grafana"
-	"github.com/wangxiuwen/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/aliyun"
+	"github.com/slowslicing-utils/tssh/internal/cache"
+	"github.com/slowslicing-utils/tssh/internal/config"
+	"github.com/slowslicing-utils/tssh/internal/grafana"
+	"github.com/slowslicing-utils/tssh/internal/model"
 )
 
 // Type aliases for backward compatibility

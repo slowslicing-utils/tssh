@@ -11,10 +11,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/wangxiuwen/tssh/internal/aliyun"
-	"github.com/wangxiuwen/tssh/internal/core"
-	"github.com/wangxiuwen/tssh/internal/session"
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/aliyun"
+	"github.com/slowslicing-utils/tssh/internal/core"
+	"github.com/slowslicing-utils/tssh/internal/session"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // cmdVPN gives the user a true transparent-proxy feel: any TCP/UDP packet
@@ -23,7 +23,7 @@ import (
 // ignore SOCKS — all "just work" because this operates at layer 3.
 //
 // Required stack (we orchestrate, don't reimplement):
-//   - Remote microsocks (already auto-installed by tssh socks)
+//   - Remote microsocks (must be preinstalled)
 //   - Local port-forward to the microsocks port
 //   - `tun2socks` binary on PATH (e.g. `go install
 //     github.com/xjasonlyu/tun2socks/v2@latest`) — bridges TUN <-> SOCKS5
@@ -138,7 +138,7 @@ sudo 下 PATH 可能被重置, 可用: sudo env "PATH=$PATH" tssh vpn ...`)
 
 	// --- 3. Spawn tun2socks ---
 	fmt.Fprintf(os.Stderr, "🔧 启动 tun2socks → %s\n", tunName)
-	t2sCmd := exec.Command(tun2socksBin,
+	t2sCmd := shared.ExecCommand(tun2socksBin,
 		"-device", tunName,
 		"-proxy", fmt.Sprintf("socks5://127.0.0.1:%d", socksLocalPort),
 		"-loglevel", "warning",
@@ -177,12 +177,12 @@ sudo 下 PATH 可能被重置, 可用: sudo env "PATH=$PATH" tssh vpn ...`)
 	var addedRoutes [][]string
 	undoRoutes := func() {
 		for _, args := range addedRoutes {
-			_ = exec.Command(args[0], args[1:]...).Run()
+			_ = shared.ExecCommand(args[0], args[1:]...).Run()
 		}
 	}
 	for _, cidr := range cidrs {
 		cmdArgs, undoArgs := routeAddCmd(tunName, cidr)
-		out, err := exec.Command(cmdArgs[0], cmdArgs[1:]...).CombinedOutput()
+		out, err := shared.ExecCommand(cmdArgs[0], cmdArgs[1:]...).CombinedOutput()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "❌ 添加路由失败 %s: %v\n   %s\n", cidr, err, strings.TrimSpace(string(out)))
 			undoRoutes()
@@ -265,7 +265,7 @@ func waitForTun(name string, timeout time.Duration) error {
 	}
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		if err := exec.Command("ifconfig", name).Run(); err == nil {
+		if err := shared.ExecCommand("ifconfig", name).Run(); err == nil {
 			return nil
 		}
 		time.Sleep(200 * time.Millisecond)

@@ -1,8 +1,8 @@
 package main
 
 import (
-	cmdnet "github.com/wangxiuwen/tssh/internal/cmd/net"
-	"github.com/wangxiuwen/tssh/internal/session"
+	cmdnet "github.com/slowslicing-utils/tssh/internal/cmd/net"
+	"github.com/slowslicing-utils/tssh/internal/session"
 )
 
 // cmdSocks — delegate to internal/cmd/net (Phase 2 net-group extraction).

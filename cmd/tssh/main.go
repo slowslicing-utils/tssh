@@ -2,21 +2,26 @@ package main
 
 import (
 	"fmt"
+	"github.com/slowslicing-utils/tssh/internal/version"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/config"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
-
-const version = "1.17.2"
 
 // Global flags parsed from os.Args before subcommand dispatch
 var globalProfile string
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--complete" {
+		complete(os.Args[2:])
+		return
+	}
+
 	// Detect command name for symlink-based dispatch (tscp, trsync)
 	cmdName := filepath.Base(os.Args[0])
 	switch cmdName {
@@ -34,7 +39,14 @@ func main() {
 	// Only --profile is a global alias; -p collides with subcommand port flags
 	// (socks/shell/fwd/browser/web all use -p for port). Long form only.
 	for i := 0; i < len(args); i++ {
-		if args[i] == "--profile" && i+1 < len(args) {
+		if args[i] == "--profile" {
+			if i+1 < len(args) && strings.HasPrefix(args[i+1], "aliyun:") {
+				fatalMsg("旧版显示的 aliyun: 前缀已停用。请先用 tssh auth 设置本地默认账号，之后直接运行 tssh sync；其他账号用 tssh auth 账号名 配置。")
+			}
+			if i+1 >= len(args) || !config.ValidName(args[i+1]) {
+				fmt.Fprintln(os.Stderr, "请在 --profile 后指定账号名称")
+				os.Exit(1)
+			}
 			globalProfile = args[i+1]
 			i++
 		} else {
@@ -42,6 +54,17 @@ func main() {
 		}
 	}
 
+	if len(filteredArgs) > 0 {
+		switch filteredArgs[0] {
+		case "use":
+			cmdUse(filteredArgs[1:])
+			return
+		case "auth":
+			cmdAuth(filteredArgs[1:])
+			return
+		}
+	}
+	globalProfile = config.Resolve(globalProfile)
 	if len(filteredArgs) == 0 {
 		cmdConnect("")
 		return
@@ -129,15 +152,13 @@ func main() {
 	case "ssh-config":
 		cmdSSHConfig()
 	case "profiles":
-		cmdProfiles()
+		cmdProfiles(filteredArgs[1:])
 	case "history":
 		cmdHistory()
 	case "completion":
-		cmdCompletion()
-	case "--complete":
-		cmdComplete()
+		cmdCompletion(filteredArgs[1:])
 	case "version", "--version", "-v":
-		fmt.Printf("tssh %s\n", version)
+		fmt.Printf("tssh %s\n", version.Value)
 	case "help", "--help", "-h":
 		printUsage()
 	case "-l", "--list":
@@ -245,7 +266,7 @@ func parseSSHArgs(args []string) (target, localForward string, command []string,
 }
 
 func printUsage() {
-	fmt.Println(`tssh — 阿里云 ECS 快速连接工具 (v` + version + `)
+	fmt.Println(`tssh — 阿里云 ECS 快速连接工具 (` + version.Value + `)
 
 用法 (像 ssh 一样):
   tssh <name>                       连接到指定机器
@@ -254,7 +275,7 @@ func printUsage() {
   tssh -L <local>:<host>:<remote> <name>   端口转发 (完整)
 
 全局选项:
-  --profile, -p <name>   使用指定账号配置
+  --profile <name>      使用指定账号配置
 
 子命令:
   tssh ls [-j] [--tag k=v]         列出实例
@@ -300,9 +321,14 @@ func printUsage() {
   tssh logs <jump> <svc> [-n <ns>] [-f]    聚合多 pod 日志流, 每行带 pod 前缀
   tssh events <jump> [-n <ns>|-A] [-w]     查 k8s events, 排查 pod 异常第一眼
   tssh doctor                      自检
-  tssh update                      自更新
+  tssh update                      已禁用，请从审查过的源码重新构建
   tssh ssh-config                  生成 SSH config
-  tssh profiles                    列出所有账号
+  tssh auth [名称]                 保存账号，省略名称时使用 default
+  tssh use <账号名>                切换默认账号（跨终端保存）
+  tssh profiles                    列出本地账号和地域
+  tssh profiles edit <账号名>       修改账号名称、凭据或地域
+  tssh profiles delete <账号名>     确认后删除本地账号
+  tssh completion [zsh|bash]       输出补全脚本
   tssh history                     查看执行历史
 
 exec 选项:
@@ -332,12 +358,7 @@ exec 异步/恢复 (长任务推荐):
 
 // --- Helpers ---
 
-func getCache() *Cache {
-	if globalProfile != "" {
-		return NewCacheWithProfile(globalProfile)
-	}
-	return NewCache()
-}
+func getCache() *Cache { return NewCacheWithProfile(config.CacheKey(globalProfile)) }
 
 func mustLoadConfig() *Config {
 	config, err := LoadConfigWithProfile(globalProfile)

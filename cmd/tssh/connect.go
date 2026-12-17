@@ -114,30 +114,10 @@ func cmdPortForward(target, spec string) {
 		client, err := NewAliyunClient(config)
 		fatal(err, "create client")
 
-		socatPort := 19999
-		// remoteHost comes from user-supplied -L spec; quote to prevent shell
-		// injection via e.g. -L 3306:$(evil):3306.
-		socatCmd := fmt.Sprintf("nohup socat TCP-LISTEN:%d,fork,reuseaddr TCP:'%s':%d &>/dev/null & echo $!", socatPort, shellQuote(remoteHost), remotePort)
-		result, err := client.RunCommand(inst.ID, socatCmd, 10)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "⚙️  安装 socat...")
-			client.RunCommand(inst.ID, "which socat || (apt-get install -y socat 2>/dev/null || yum install -y socat 2>/dev/null)", 30)
-			result, err = client.RunCommand(inst.ID, socatCmd, 10)
-			fatal(err, "start socat")
-		}
-		socatPid := strings.TrimSpace(decodeOutput(result.Output))
-		// echo $! should be numeric; if remote emitted anything else (error/banner),
-		// kill with that as arg could shell-inject. Skip cleanup on malformed output.
-		if _, convErr := strconv.Atoi(socatPid); convErr != nil {
-			socatPid = ""
-		}
-
-		defer func() {
-			if socatPid != "" {
-				client.RunCommand(inst.ID, fmt.Sprintf("kill %s 2>/dev/null", socatPid), 5)
-			}
-		}()
-
-		fatal(startNativePortForward(config, inst.ID, localPort, socatPort), "portforward")
+		socatPort, _, cleanup, err := setupSocatRelay(client, inst.ID, remoteHost, remotePort)
+		fatal(err, "启动中转")
+		err = startNativePortForward(config, inst.ID, localPort, socatPort)
+		cleanup()
+		fatal(err, "portforward")
 	}
 }

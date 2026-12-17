@@ -12,7 +12,7 @@ import (
 	"github.com/aliyun/alibaba-cloud-sdk-go/sdk"
 	"github.com/aliyun/alibaba-cloud-sdk-go/sdk/requests"
 	"github.com/aliyun/alibaba-cloud-sdk-go/sdk/responses"
-	"github.com/wangxiuwen/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/model"
 )
 
 // armsRequester executes ARMS API requests — extracted for testability
@@ -113,12 +113,12 @@ var armsClientFactory = func(region, accessKeyID, accessKeySecret, securityToken
 	var client *sdk.Client
 	var err error
 	if securityToken != "" {
-		client, err = sdk.NewClientWithStsToken(region, accessKeyID, accessKeySecret, securityToken)
+		client, err = secureClient(sdk.NewClientWithStsToken(region, accessKeyID, accessKeySecret, securityToken))
 	} else {
-		client, err = sdk.NewClientWithAccessKey(region, accessKeyID, accessKeySecret)
+		client, err = secureClient(sdk.NewClientWithAccessKey(region, accessKeyID, accessKeySecret))
 	}
 	if err != nil {
-		return nil, err
+		return nil, safeError(err)
 	}
 	return func(apiName string, params map[string]string) ([]byte, error) {
 		req := requests.NewCommonRequest()
@@ -132,7 +132,7 @@ var armsClientFactory = func(region, accessKeyID, accessKeySecret, securityToken
 		}
 		resp, err := client.ProcessCommonRequest(req)
 		if err != nil {
-			return nil, err
+			return nil, safeError(err)
 		}
 		return resp.GetHttpContentBytes(), nil
 	}, nil
@@ -142,7 +142,7 @@ var armsClientFactory = func(region, accessKeyID, accessKeySecret, securityToken
 func NewARMSClient(cfg *model.Config) (*ARMSClient, error) {
 	requester, err := armsClientFactory(cfg.Region, cfg.AccessKeyID, cfg.AccessKeySecret, cfg.SecurityToken)
 	if err != nil {
-		return nil, fmt.Errorf("ARMS client: %w", err)
+		return nil, fmt.Errorf("ARMS client: %w", safeError(err))
 	}
 	return &ARMSClient{doRequest: requester, region: cfg.Region}, nil
 }
@@ -174,13 +174,13 @@ func (c *ARMSClient) call(apiName string, params map[string]string) ([]byte, err
 func (c *ARMSClient) ListGrafanaWorkspaces() ([]GrafanaWorkspace, error) {
 	data, err := c.call("ListGrafanaWorkspace", nil)
 	if err != nil {
-		return nil, fmt.Errorf("ListGrafanaWorkspace: %w", err)
+		return nil, fmt.Errorf("ListGrafanaWorkspace: %w", safeError(err))
 	}
 	var result struct {
 		Data []GrafanaWorkspace `json:"Data"`
 	}
 	if err := json.Unmarshal(data, &result); err != nil {
-		return nil, fmt.Errorf("parse response: %w", err)
+		return nil, fmt.Errorf("parse response: %w", safeError(err))
 	}
 	return result.Data, nil
 }
@@ -189,13 +189,13 @@ func (c *ARMSClient) ListGrafanaWorkspaces() ([]GrafanaWorkspace, error) {
 func (c *ARMSClient) GetPrometheusToken() (string, error) {
 	data, err := c.call("GetPrometheusApiToken", nil)
 	if err != nil {
-		return "", fmt.Errorf("GetPrometheusApiToken: %w", err)
+		return "", fmt.Errorf("GetPrometheusApiToken: %w", safeError(err))
 	}
 	var result struct {
 		Token string `json:"Token"`
 	}
 	if err := json.Unmarshal(data, &result); err != nil {
-		return "", fmt.Errorf("parse response: %w", err)
+		return "", fmt.Errorf("parse response: %w", safeError(err))
 	}
 	return result.Token, nil
 }
@@ -207,7 +207,7 @@ func (c *ARMSClient) ListActivatedAlerts(page, pageSize int) ([]ActivatedAlert, 
 		"PageSize":    fmt.Sprintf("%d", pageSize),
 	})
 	if err != nil {
-		return nil, 0, fmt.Errorf("ListActivatedAlerts: %w", err)
+		return nil, 0, fmt.Errorf("ListActivatedAlerts: %w", safeError(err))
 	}
 	var result struct {
 		Page struct {
@@ -216,7 +216,7 @@ func (c *ARMSClient) ListActivatedAlerts(page, pageSize int) ([]ActivatedAlert, 
 		} `json:"Page"`
 	}
 	if err := json.Unmarshal(data, &result); err != nil {
-		return nil, 0, fmt.Errorf("parse response: %w", err)
+		return nil, 0, fmt.Errorf("parse response: %w", safeError(err))
 	}
 	return result.Page.Alerts, result.Page.Total, nil
 }
@@ -228,7 +228,7 @@ func (c *ARMSClient) FetchAllActivatedAlerts() ([]ActivatedAlert, error) {
 	for {
 		alerts, total, err := c.ListActivatedAlerts(page, 50)
 		if err != nil {
-			return nil, err
+			return nil, safeError(err)
 		}
 		all = append(all, alerts...)
 		// Bail on empty page too; a transient API blip with total>len(all)
@@ -245,7 +245,7 @@ func (c *ARMSClient) FetchAllActivatedAlerts() ([]ActivatedAlert, error) {
 func (c *ARMSClient) DiscoverGrafanaConfig() (*model.GrafanaConfig, error) {
 	workspaces, err := c.ListGrafanaWorkspaces()
 	if err != nil {
-		return nil, err
+		return nil, safeError(err)
 	}
 	for _, ws := range workspaces {
 		if ws.Status == "Running" && ws.Domain != "" {
@@ -263,25 +263,31 @@ func (c *ARMSClient) DiscoverGrafanaConfig() (*model.GrafanaConfig, error) {
 
 // PrometheusDirectURL constructs a direct Prometheus query URL using ARMS token
 func PrometheusDirectURL(region, token string) string {
-	return fmt.Sprintf("http://%s.arms.aliyuncs.com:9090/api/v1/prometheus/%s", region, token)
+	return fmt.Sprintf("https://%s.arms.aliyuncs.com:9090/api/v1/prometheus/%s", region, token)
 }
 
 // PrometheusDirectQuery executes a PromQL query directly against ARMS Prometheus
 func PrometheusDirectQuery(baseURL, query string) ([]byte, error) {
+	return prometheusQuery(&http.Client{Timeout: 30 * time.Second}, baseURL, query)
+}
+func prometheusQuery(client *http.Client, baseURL, query string) ([]byte, error) {
+	parsed, err := url.Parse(baseURL)
+	if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil {
+		return nil, fmt.Errorf("监控接口必须使用 HTTPS")
+	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	u := baseURL + "/api/v1/query?query=" + url.QueryEscape(query)
-	// Bounded: DefaultClient has no timeout, bad for interactive queries.
-	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Get(u)
 	if err != nil {
-		return nil, fmt.Errorf("prometheus query: %w", err)
+		return nil, fmt.Errorf("监控查询失败，请检查网络与证书")
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("read response: %w", err)
+		return nil, fmt.Errorf("read response: %w", safeError(err))
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("监控查询失败，状态码 %d", resp.StatusCode)
 	}
 	return body, nil
 }
@@ -335,7 +341,7 @@ func (c *ARMSClient) SearchTraces(opts TraceSearchOptions) ([]TraceInfo, int, er
 
 	data, err := c.call("SearchTraceAppByPage", params)
 	if err != nil {
-		return nil, 0, fmt.Errorf("SearchTraceAppByPage: %w", err)
+		return nil, 0, fmt.Errorf("SearchTraceAppByPage: %w", safeError(err))
 	}
 	var result struct {
 		PageBean struct {
@@ -344,7 +350,7 @@ func (c *ARMSClient) SearchTraces(opts TraceSearchOptions) ([]TraceInfo, int, er
 		} `json:"PageBean"`
 	}
 	if err := json.Unmarshal(data, &result); err != nil {
-		return nil, 0, fmt.Errorf("parse response: %w", err)
+		return nil, 0, fmt.Errorf("parse response: %w", safeError(err))
 	}
 	return result.PageBean.TraceInfos, result.PageBean.Total, nil
 }
@@ -356,13 +362,13 @@ func (c *ARMSClient) GetTrace(traceID string) ([]TraceSpan, error) {
 	}
 	data, err := c.call("GetTrace", map[string]string{"TraceID": traceID})
 	if err != nil {
-		return nil, fmt.Errorf("GetTrace: %w", err)
+		return nil, fmt.Errorf("GetTrace: %w", safeError(err))
 	}
 	var result struct {
 		Spans []TraceSpan `json:"Spans"`
 	}
 	if err := json.Unmarshal(data, &result); err != nil {
-		return nil, fmt.Errorf("parse response: %w", err)
+		return nil, fmt.Errorf("parse response: %w", safeError(err))
 	}
 	return result.Spans, nil
 }

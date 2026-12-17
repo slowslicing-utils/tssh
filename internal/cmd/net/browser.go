@@ -13,18 +13,19 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/wangxiuwen/tssh/internal/aliyun"
-	"github.com/wangxiuwen/tssh/internal/core"
-	"github.com/wangxiuwen/tssh/internal/session"
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/aliyun"
+	"github.com/slowslicing-utils/tssh/internal/core"
+	"github.com/slowslicing-utils/tssh/internal/session"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // cmdBrowser opens a Chrome/Chromium/Edge window whose *every* connection
 // goes through a fresh SOCKS5 proxy pointing at the chosen ECS. Main trick:
-//   --user-data-dir: isolates profile / cookies / extensions from the user's
-//     day-to-day browser, so no accidental proxying of gmail etc.
-//   --proxy-server="socks5://...": Chrome honours this flag natively.
-//   --proxy-bypass-list: keep localhost out of the proxy.
+//
+//	--user-data-dir: isolates profile / cookies / extensions from the user's
+//	  day-to-day browser, so no accidental proxying of gmail etc.
+//	--proxy-server="socks5://...": Chrome honours this flag natively.
+//	--proxy-bypass-list: keep localhost out of the proxy.
 //
 // This kills the "I need kubectl port-forward 8 things just to click around
 // the internal Grafana" pattern.
@@ -177,7 +178,7 @@ func Browser(rt core.Runtime, args []string) {
 	}
 	chromeArgs = append(chromeArgs, urls...)
 
-	c := exec.Command(chromePath, chromeArgs...)
+	c := shared.ExecCommand(chromePath, chromeArgs...)
 	// Stdout/stderr of Chrome is noisy; only surface it in human mode.
 	if !jsonMode {
 		c.Stdout = os.Stderr
@@ -207,15 +208,15 @@ func Browser(rt core.Runtime, args []string) {
 
 	if jsonMode {
 		payload := map[string]interface{}{
-			"local_port":    localPort,
-			"proxy":         fmt.Sprintf("socks5://127.0.0.1:%d", localPort),
-			"via":           inst.Name,
-			"jump_id":       inst.ID,
-			"chrome_pid":    c.Process.Pid,
-			"profile_dir":   profileDir,
-			"chrome_path":   chromePath,
-			"opened_urls":   urls,
-			"pid":           os.Getpid(),
+			"local_port":  localPort,
+			"proxy":       fmt.Sprintf("socks5://127.0.0.1:%d", localPort),
+			"via":         inst.Name,
+			"jump_id":     inst.ID,
+			"chrome_pid":  c.Process.Pid,
+			"profile_dir": profileDir,
+			"chrome_path": chromePath,
+			"opened_urls": urls,
+			"pid":         os.Getpid(),
 		}
 		b, _ := json.Marshal(payload)
 		fmt.Println(string(b))

@@ -11,10 +11,11 @@ package main
 
 import (
 	"fmt"
+	"github.com/slowslicing-utils/tssh/internal/version"
 	"os"
 
-	"github.com/wangxiuwen/tssh/internal/cmd/k8s"
-	"github.com/wangxiuwen/tssh/internal/runtime"
+	"github.com/slowslicing-utils/tssh/internal/cmd/k8s"
+	"github.com/slowslicing-utils/tssh/internal/runtime"
 )
 
 func main() {
@@ -53,15 +54,13 @@ func main() {
 	case "-h", "--help", "help":
 		usage()
 	case "-v", "--version", "version":
-		fmt.Println("tssh-k8s", version)
+		fmt.Println("tssh-k8s", version.Value)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown subcommand: %s\n\n", rest[0])
 		usage()
 		os.Exit(1)
 	}
 }
-
-const version = "1.17.2"
 
 func usage() {
 	fmt.Printf(`tssh-k8s %s — k8s-only slice of tssh
@@ -77,5 +76,5 @@ Subcommands:
 
 本 binary 是 slim runtime. kf 需要的 port-forward 底层在 Phase 4 会搬到
 共享包; 在那之前如果你用 kf, 请用主 tssh 二进制.
-`, version)
+`, version.Value)
 }

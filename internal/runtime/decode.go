@@ -1,6 +1,6 @@
 package runtime
 
-import "github.com/wangxiuwen/tssh/internal/shared"
+import "github.com/slowslicing-utils/tssh/internal/shared"
 
 // callDecodeOutput lets runtime.go depend on shared.DecodeOutput without
 // threading the import through the type file. Keeps the public surface

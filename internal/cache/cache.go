@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wangxiuwen/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/model"
 )
 
 // Cache manages local instance cache, scoped by profile

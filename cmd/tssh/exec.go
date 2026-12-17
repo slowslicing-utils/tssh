@@ -9,7 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // parseTimeoutSec — thin wrapper around shared.ParseTimeoutSec, so callers

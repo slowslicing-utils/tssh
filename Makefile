@@ -1,4 +1,4 @@
-GO_CMD ?= $(shell command -v go1.23.6 2>/dev/null || echo "go")
+GO_CMD ?= go
 
 # Every cmd/<BIN>/ dir is built as its own binary. Main `tssh` is the
 # big-tent binary; tssh-k8s (and future tssh-net / tssh-db / tssh-arms)
@@ -51,3 +51,7 @@ all:
 
 clean:
 	rm -rf $(BINARIES) dist/
+
+.PHONY: package
+package:
+	bash scripts/package.sh "$(VERSION)"

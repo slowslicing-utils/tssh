@@ -15,10 +15,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/wangxiuwen/tssh/internal/aliyun"
-	"github.com/wangxiuwen/tssh/internal/core"
-	"github.com/wangxiuwen/tssh/internal/session"
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/aliyun"
+	"github.com/slowslicing-utils/tssh/internal/core"
+	"github.com/slowslicing-utils/tssh/internal/session"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // Socks starts microsocks on the target instance and forwards a local TCP
@@ -152,6 +152,6 @@ func printSocksHelp() {
 
 说明:
   - 远端 microsocks 只绑 127.0.0.1, 流量经 Cloud Assistant 传入, 无 VPC 暴露
-  - 首次使用会自动 apt/yum/dnf/apk 安装 microsocks
+  - 远端需预装 microsocks，本程序不会安装软件
   - Ctrl+C 退出时自动 kill 远端 microsocks`)
 }

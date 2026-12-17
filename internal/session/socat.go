@@ -2,62 +2,47 @@ package session
 
 import (
 	"fmt"
-	"os"
+	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/wangxiuwen/tssh/internal/aliyun"
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/aliyun"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
-// SetupSocatRelay starts `socat TCP-LISTEN:<socatPort>,fork,reuseaddr
-// TCP:<remoteHost>:<remotePort>` on the jump ECS and returns the listener
-// port, socat PID, and a cleanup func that kills the socat process.
-// Auto-installs socat via the distro package manager on first use.
-//
-// Why here: this is the same pattern port-forward uses to reach a target
-// that isn't the jump itself (e.g. RDS / Redis / any "10.0.0.5:80" IP).
-// Keeping it next to PortForward in internal/session lets tssh-k8s kf,
-// tssh-net fwd/run, etc. share the logic without importing cmd/tssh.
+var relayHost = regexp.MustCompile(`^[a-zA-Z0-9_.-]+$`)
+
+// 只使用现有程序，避免将中转端口暴露给内网其他主机。
 func SetupSocatRelay(client *aliyun.Client, jumpID, remoteHost string, remotePort int) (int, string, func(), error) {
-	socatPort := shared.FindFreePortInRange(19000, 19999)
-	startCmd := fmt.Sprintf("nohup socat TCP-LISTEN:%d,fork,reuseaddr TCP:'%s':%d &>/dev/null & echo $!",
-		socatPort, shared.ShellQuote(remoteHost), remotePort)
-
-	pid, err := trySocatStart(client, jumpID, startCmd)
-	if err == nil {
-		return socatPort, pid, mkSocatCleanup(client, jumpID, pid), nil
+	if !relayHost.MatchString(remoteHost) || remotePort < 1 || remotePort > 65535 {
+		return 0, "", nil, fmt.Errorf("无效的中转地址或端口")
 	}
-
-	// Install socat then retry. Installer is idempotent + cheap.
-	fmt.Fprintln(os.Stderr, "⚙️  安装 socat ...")
-	_, _ = client.RunCommand(jumpID, `which socat >/dev/null 2>&1 || {
-  if command -v apt-get >/dev/null; then apt-get install -y socat;
-  elif command -v dnf >/dev/null; then dnf install -y socat;
-  elif command -v yum >/dev/null; then yum install -y socat;
-  elif command -v apk >/dev/null; then apk add --no-cache socat;
-  else exit 127; fi
-}`, 120)
-	pid, err = trySocatStart(client, jumpID, startCmd)
+	port := shared.FindFreePortInRange(19000, 19999)
+	cmd := fmt.Sprintf(`command -v socat >/dev/null 2>&1 || exit 127
+nohup socat TCP4-LISTEN:%d,bind=127.0.0.1,fork,reuseaddr TCP:%s:%d >/dev/null 2>&1 &
+pid=$!
+sleep 1
+kill -0 "$pid" 2>/dev/null && echo "$pid"`, port, remoteHost, remotePort)
+	pid, err := trySocatStart(client, jumpID, cmd)
 	if err != nil {
-		return 0, "", nil, fmt.Errorf("socat 仍无法启动: %w", err)
+		return 0, "", nil, fmt.Errorf("无法启动中转，请确认远端已安装 socat 且端口可用: %w", err)
 	}
-	return socatPort, pid, mkSocatCleanup(client, jumpID, pid), nil
+	return port, pid, mkSocatCleanup(client, jumpID, pid), nil
 }
 
-// trySocatStart runs the start script once and validates the PID echo.
-// A non-numeric PID means socat wasn't found (the shell error went to stdout
-// ahead of "echo $!"), so the caller should install and retry.
 func trySocatStart(client *aliyun.Client, jumpID, startCmd string) (string, error) {
 	res, err := client.RunCommand(jumpID, startCmd, 10)
 	if err != nil {
 		return "", err
 	}
+	if res.ExitCode != 0 {
+		return "", fmt.Errorf("远端程序未启动，请检查是否已预装以及端口是否可用")
+	}
 	pid := strings.TrimSpace(shared.DecodeOutput(res.Output))
 	if pid == "" {
 		return "", fmt.Errorf("empty PID")
 	}
-	if _, perr := strconv.Atoi(pid); perr != nil {
+	if n, perr := strconv.Atoi(pid); perr != nil || n <= 1 {
 		return "", fmt.Errorf("non-numeric PID %q (socat 可能未安装)", pid)
 	}
 	return pid, nil

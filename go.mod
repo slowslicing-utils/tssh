@@ -1,4 +1,4 @@
-module github.com/wangxiuwen/tssh
+module github.com/slowslicing-utils/tssh
 
 go 1.24.0
 

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wangxiuwen/tssh/internal/aliyun"
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/aliyun"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // cmdArmsTrace dispatches on flags:

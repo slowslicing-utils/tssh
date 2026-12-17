@@ -10,7 +10,7 @@
 // Runtime and stay decoupled.
 package core
 
-import "github.com/wangxiuwen/tssh/internal/model"
+import "github.com/slowslicing-utils/tssh/internal/model"
 
 // Runtime is what a command group needs to do its job.
 // It is INTENTIONALLY small; anything bigger belongs in its own group.

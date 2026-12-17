@@ -1,6 +1,6 @@
 package main
 
-import "github.com/wangxiuwen/tssh/internal/cmd/k8s"
+import "github.com/slowslicing-utils/tssh/internal/cmd/k8s"
 
 // cmdEvents delegates to the internal/cmd/k8s package. This file used to
 // hold the implementation; it was moved in Phase 2 of the multi-binary

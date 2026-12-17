@@ -3,7 +3,7 @@ package main
 import (
 	"os/exec"
 
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // Thin wrappers over internal/shared. Kept around so the many cmd/tssh

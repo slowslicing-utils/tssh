@@ -1,3 +1,8 @@
 dist/
 /tssh
 Makefile.local
+
+/tssh-arms
+/tssh-db
+/tssh-k8s
+/tssh-net

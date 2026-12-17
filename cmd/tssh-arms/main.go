@@ -8,13 +8,12 @@ package main
 
 import (
 	"fmt"
+	"github.com/slowslicing-utils/tssh/internal/version"
 	"os"
 
-	cmdarms "github.com/wangxiuwen/tssh/internal/cmd/arms"
-	"github.com/wangxiuwen/tssh/internal/runtime"
+	cmdarms "github.com/slowslicing-utils/tssh/internal/cmd/arms"
+	"github.com/slowslicing-utils/tssh/internal/runtime"
 )
-
-const version = "1.17.2"
 
 func main() {
 	profile := ""
@@ -32,7 +31,7 @@ func main() {
 	}
 
 	if len(rest) == 1 && (rest[0] == "-v" || rest[0] == "--version" || rest[0] == "version") {
-		fmt.Println("tssh-arms", version)
+		fmt.Println("tssh-arms", version.Value)
 		return
 	}
 

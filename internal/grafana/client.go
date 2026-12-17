@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wangxiuwen/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/model"
 )
 
 // Client wraps Grafana HTTP API calls.
@@ -28,7 +28,7 @@ func NewClient(cfg *model.GrafanaConfig) *Client {
 	return &Client{
 		endpoint: endpoint,
 		token:    cfg.Token,
-		http:     &http.Client{Timeout: 15 * time.Second},
+		http:     &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
 }
 
@@ -159,6 +159,9 @@ func (c *Client) get(path string, out interface{}) error {
 	if err != nil {
 		return err
 	}
+	if req.URL.Scheme != "https" || req.URL.User != nil {
+		return fmt.Errorf("Grafana 必须使用 HTTPS")
+	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
 
@@ -174,7 +177,7 @@ func (c *Client) get(path string, out interface{}) error {
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
+		return fmt.Errorf("Grafana 请求失败，状态码 %d", resp.StatusCode)
 	}
 
 	return json.Unmarshal(body, out)

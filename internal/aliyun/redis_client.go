@@ -8,7 +8,7 @@ import (
 
 	"github.com/aliyun/alibaba-cloud-sdk-go/sdk/requests"
 	r_kvstore "github.com/aliyun/alibaba-cloud-sdk-go/services/r-kvstore"
-	"github.com/wangxiuwen/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/model"
 )
 
 // redisAPI defines the subset of R-KVStore SDK methods we use — enables mocking in tests
@@ -46,16 +46,16 @@ func (c *RedisClient) rateLimit() {
 // redisClientFactory is overridable in tests
 var redisClientFactory = func(region, accessKeyID, accessKeySecret, securityToken string) (redisAPI, error) {
 	if securityToken != "" {
-		return r_kvstore.NewClientWithStsToken(region, accessKeyID, accessKeySecret, securityToken)
+		return secureClient(r_kvstore.NewClientWithStsToken(region, accessKeyID, accessKeySecret, securityToken))
 	}
-	return r_kvstore.NewClientWithAccessKey(region, accessKeyID, accessKeySecret)
+	return secureClient(r_kvstore.NewClientWithAccessKey(region, accessKeyID, accessKeySecret))
 }
 
 // NewRedisClient creates a new Aliyun Redis (R-KVStore) client from config
 func NewRedisClient(cfg *model.Config) (*RedisClient, error) {
 	api, err := redisClientFactory(cfg.Region, cfg.AccessKeyID, cfg.AccessKeySecret, cfg.SecurityToken)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create Redis client: %w", err)
+		return nil, fmt.Errorf("failed to create Redis client: %w", safeError(err))
 	}
 	return &RedisClient{api: api, region: cfg.Region}, nil
 }
@@ -73,7 +73,7 @@ func (c *RedisClient) FetchAllRedisInstances() ([]model.RedisInstance, error) {
 
 		resp, err := c.api.DescribeInstances(req)
 		if err != nil {
-			return nil, fmt.Errorf("Redis DescribeInstances failed: %w", err)
+			return nil, fmt.Errorf("Redis DescribeInstances failed: %w", safeError(err))
 		}
 		for _, inst := range resp.Instances.KVStoreInstance {
 			all = append(all, model.RedisInstance{

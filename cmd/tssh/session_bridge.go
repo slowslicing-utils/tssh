@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/wangxiuwen/tssh/internal/model"
-	"github.com/wangxiuwen/tssh/internal/session"
+	"github.com/slowslicing-utils/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/session"
 )
 
 // Thin delegates to internal/session. Kept because a lot of legacy cmd/tssh

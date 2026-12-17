@@ -10,10 +10,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/wangxiuwen/tssh/internal/aliyun"
-	"github.com/wangxiuwen/tssh/internal/core"
-	"github.com/wangxiuwen/tssh/internal/session"
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/aliyun"
+	"github.com/slowslicing-utils/tssh/internal/core"
+	"github.com/slowslicing-utils/tssh/internal/session"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // cmdShell drops the user into a subshell whose env already points all TCP
@@ -135,9 +135,9 @@ func Shell(rt core.Runtime, args []string) {
 		fmt.Fprintln(os.Stderr)
 	}
 
-	env := buildShellEnv(os.Environ(), localPort, inst.Name, shellName)
+	env := buildShellEnv(shared.ChildEnv(), localPort, inst.Name, shellName)
 
-	c := exec.Command(shellPath)
+	c := shared.ExecCommand(shellPath)
 	c.Env = env
 	c.Stdin = os.Stdin
 	c.Stdout = os.Stdout

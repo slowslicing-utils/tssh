@@ -13,7 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/config"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // chunkSize is the per-call payload size for chunked transfers. Cloud Assistant
@@ -238,14 +239,13 @@ func doCopyViaOSS(src, dst, bucket string) {
 		fmt.Println("📦 step 2/3: 远端 curl ← OSS")
 		// Build a target dir + curl pipeline. URL goes through env to avoid
 		// shell-escaping headaches on weird query strings.
-		remoteScript := fmt.Sprintf("mkdir -p '%s' && curl -fSL --retry 3 -o '%s' \"$TSSH_URL\"",
+		remoteScript := fmt.Sprintf("mkdir -p '%s' && curl -q --proto =https -fsS --retry 3 -o '%s' \"$TSSH_URL\"",
 			shellQuote(filepath.Dir(remotePath)), shellQuote(remotePath))
 		res, runErr := client.RunCommand(inst.ID, "TSSH_URL='"+strings.ReplaceAll(signedGET, "'", `'\''`)+"' bash -c "+singleQuote(remoteScript), 600)
 		if runErr != nil {
 			fatal(runErr, "remote curl")
 		}
 		if res.ExitCode != 0 {
-			fmt.Fprintln(os.Stderr, decodeOutput(res.Output))
 			fatal(fmt.Errorf("exit %d", res.ExitCode), "remote curl")
 		}
 		fmt.Println("📦 step 3/3: 校验大小")
@@ -272,13 +272,12 @@ func doCopyViaOSS(src, dst, bucket string) {
 
 		signedPUT := ossPresignV1("PUT", config.AccessKeyID, config.AccessKeySecret, intranet, bucket, key, time.Now().Unix()+3600)
 		fmt.Println("📦 step 1/3: 远端 curl → OSS")
-		remoteScript := fmt.Sprintf("curl -fSL --retry 3 -X PUT -T '%s' \"$TSSH_URL\"", shellQuote(remotePath))
+		remoteScript := fmt.Sprintf("curl -q --proto =https -fsS --retry 3 -X PUT -T '%s' \"$TSSH_URL\"", shellQuote(remotePath))
 		res, runErr := client.RunCommand(inst.ID, "TSSH_URL='"+strings.ReplaceAll(signedPUT, "'", `'\''`)+"' bash -c "+singleQuote(remoteScript), 600)
 		if runErr != nil {
 			fatal(runErr, "remote curl")
 		}
 		if res.ExitCode != 0 {
-			fmt.Fprintln(os.Stderr, decodeOutput(res.Output))
 			fatal(fmt.Errorf("exit %d", res.ExitCode), "remote curl")
 		}
 
@@ -449,7 +448,7 @@ func parseProfileArg(argv []string) (rest []string, profile string) {
 
 func tscpMain() {
 	args, profile := parseProfileArg(os.Args[1:])
-	globalProfile = profile
+	globalProfile = config.Resolve(profile)
 	if len(args) < 2 {
 		fmt.Println("tscp — 阿里云 ECS 文件拷贝工具")
 		fmt.Println("\n用法:")
@@ -462,7 +461,7 @@ func tscpMain() {
 
 func trsyncMain() {
 	args, profile := parseProfileArg(os.Args[1:])
-	globalProfile = profile
+	globalProfile = config.Resolve(profile)
 	if len(args) < 2 {
 		fmt.Println("trsync — 阿里云 ECS rsync 同步工具")
 		fmt.Println("\n用法:")

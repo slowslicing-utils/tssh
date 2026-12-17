@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"time"
 )
 
@@ -31,33 +30,6 @@ func cmdSSHConfig() {
 		fmt.Printf("  User root\n")
 		fmt.Printf("  # InstanceID: %s\n", inst.ID)
 		fmt.Printf("  # Use: tssh %s\n\n", inst.Name)
-	}
-}
-
-// cmdProfiles lists available profiles
-func cmdProfiles() {
-	profiles := ListProfiles()
-	if len(profiles) == 0 {
-		fmt.Println("没有找到配置的账号")
-		return
-	}
-	// Resolve which profile is actually active: explicit --profile wins,
-	// otherwise ask config.Load to pick (env > default > first config entry).
-	// Previously marked BOTH "default" and "env" when globalProfile=="" which
-	// was confusing — only one is actually used.
-	active := globalProfile
-	if active == "" {
-		if cfg, err := LoadConfigWithProfile(""); err == nil {
-			active = cfg.ProfileName
-		}
-	}
-	fmt.Println("可用账号:")
-	for _, p := range profiles {
-		marker := "  "
-		if p == active {
-			marker = "→ "
-		}
-		fmt.Printf("  %s%s\n", marker, p)
 	}
 }
 
@@ -128,58 +100,5 @@ func saveHistory(command string, results interface{}) {
 	tmp := histFile + ".tmp"
 	if err := os.WriteFile(tmp, data, 0600); err == nil {
 		os.Rename(tmp, histFile)
-	}
-}
-
-// --- Symlink tools ---
-
-func cmdCompletion() {
-	shell := os.Getenv("SHELL")
-	exe, _ := os.Executable()
-
-	if strings.Contains(shell, "zsh") {
-		fmt.Printf(`# 添加到 ~/.zshrc:
-_tssh() {
-  local -a instances
-  instances=(${(f)"$(%s --complete)"})
-  _describe 'instances' instances
-}
-compdef _tssh tssh
-compdef _tssh tscp
-compdef _tssh trsync
-# v1.17+ slim binaries share the same instance list
-compdef _tssh tssh-k8s
-compdef _tssh tssh-net
-compdef _tssh tssh-arms
-compdef _tssh tssh-db
-`, exe)
-	} else {
-		fmt.Printf(`# 添加到 ~/.bashrc:
-_tssh() {
-  local cur=${COMP_WORDS[COMP_CWORD]}
-  COMPREPLY=($(compgen -W "$(%s --complete)" -- "$cur"))
-}
-complete -F _tssh tssh
-complete -F _tssh tscp
-complete -F _tssh trsync
-# v1.17+ slim binaries share the same instance list
-complete -F _tssh tssh-k8s
-complete -F _tssh tssh-net
-complete -F _tssh tssh-arms
-complete -F _tssh tssh-db
-`, exe)
-	}
-}
-
-func cmdComplete() {
-	cache := getCache()
-	instances, err := cache.Load()
-	if err != nil {
-		return
-	}
-	for _, inst := range instances {
-		if inst.Name != "" {
-			fmt.Println(inst.Name)
-		}
 	}
 }

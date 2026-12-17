@@ -8,7 +8,7 @@ import (
 
 	"github.com/aliyun/alibaba-cloud-sdk-go/sdk/requests"
 	"github.com/aliyun/alibaba-cloud-sdk-go/services/rds"
-	"github.com/wangxiuwen/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/model"
 )
 
 // rdsAPI defines the subset of RDS SDK methods we use — enables mocking in tests
@@ -46,16 +46,16 @@ func (c *RDSClient) rateLimit() {
 // rdsClientFactory is overridable in tests
 var rdsClientFactory = func(region, accessKeyID, accessKeySecret, securityToken string) (rdsAPI, error) {
 	if securityToken != "" {
-		return rds.NewClientWithStsToken(region, accessKeyID, accessKeySecret, securityToken)
+		return secureClient(rds.NewClientWithStsToken(region, accessKeyID, accessKeySecret, securityToken))
 	}
-	return rds.NewClientWithAccessKey(region, accessKeyID, accessKeySecret)
+	return secureClient(rds.NewClientWithAccessKey(region, accessKeyID, accessKeySecret))
 }
 
 // NewRDSClient creates a new Aliyun RDS client from config
 func NewRDSClient(cfg *model.Config) (*RDSClient, error) {
 	api, err := rdsClientFactory(cfg.Region, cfg.AccessKeyID, cfg.AccessKeySecret, cfg.SecurityToken)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create RDS client: %w", err)
+		return nil, fmt.Errorf("failed to create RDS client: %w", safeError(err))
 	}
 	return &RDSClient{api: api, region: cfg.Region}, nil
 }
@@ -73,7 +73,7 @@ func (c *RDSClient) FetchAllRDSInstances() ([]model.RDSInstance, error) {
 
 		resp, err := c.api.DescribeDBInstances(req)
 		if err != nil {
-			return nil, fmt.Errorf("RDS DescribeDBInstances failed: %w", err)
+			return nil, fmt.Errorf("RDS DescribeDBInstances failed: %w", safeError(err))
 		}
 		for _, inst := range resp.Items.DBInstance {
 			name := inst.DBInstanceDescription

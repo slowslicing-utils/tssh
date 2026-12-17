@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // tunnelEntry represents a persistent tunnel
@@ -103,6 +103,7 @@ func tunnelStart(args []string) {
 	cmd.Stdout = nil
 	cmd.Stderr = nil
 	// Credentials via env (secure)
+	// 同一可执行文件的后台转发进程需沿用当前身份。
 	cmd.Env = os.Environ()
 	if err := cmd.Start(); err != nil {
 		fmt.Fprintf(os.Stderr, "❌ 启动失败: %v\n", err)

@@ -13,13 +13,12 @@ package main
 
 import (
 	"fmt"
+	"github.com/slowslicing-utils/tssh/internal/version"
 	"os"
 
-	cmdnet "github.com/wangxiuwen/tssh/internal/cmd/net"
-	"github.com/wangxiuwen/tssh/internal/runtime"
+	cmdnet "github.com/slowslicing-utils/tssh/internal/cmd/net"
+	"github.com/slowslicing-utils/tssh/internal/runtime"
 )
-
-const version = "1.17.2"
 
 func main() {
 	profile := ""
@@ -60,7 +59,7 @@ func main() {
 	case "-h", "--help", "help":
 		usage()
 	case "-v", "--version", "version":
-		fmt.Println("tssh-net", version)
+		fmt.Println("tssh-net", version.Value)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown subcommand: %s\n\n", rest[0])
 		usage()
@@ -83,5 +82,5 @@ Subcommands:
   browser <name> [url...]                       Chrome window through SOCKS5
 
 All subcommands share the same CLI as the main tssh binary.
-`, version)
+`, version.Value)
 }

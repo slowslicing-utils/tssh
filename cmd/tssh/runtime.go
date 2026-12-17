@@ -3,10 +3,10 @@ package main
 import (
 	"sync"
 
-	"github.com/wangxiuwen/tssh/internal/aliyun"
-	"github.com/wangxiuwen/tssh/internal/core"
-	"github.com/wangxiuwen/tssh/internal/model"
-	tssruntime "github.com/wangxiuwen/tssh/internal/runtime"
+	"github.com/slowslicing-utils/tssh/internal/aliyun"
+	"github.com/slowslicing-utils/tssh/internal/core"
+	"github.com/slowslicing-utils/tssh/internal/model"
+	tssruntime "github.com/slowslicing-utils/tssh/internal/runtime"
 )
 
 // appRuntime — lazy-initialised so globalProfile (parsed in main() from

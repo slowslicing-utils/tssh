@@ -5,13 +5,12 @@ package main
 
 import (
 	"fmt"
+	"github.com/slowslicing-utils/tssh/internal/version"
 	"os"
 
-	cmddb "github.com/wangxiuwen/tssh/internal/cmd/db"
-	"github.com/wangxiuwen/tssh/internal/runtime"
+	cmddb "github.com/slowslicing-utils/tssh/internal/cmd/db"
+	"github.com/slowslicing-utils/tssh/internal/runtime"
 )
-
-const version = "1.17.2"
 
 func main() {
 	profile := ""
@@ -43,7 +42,7 @@ func main() {
 	case "-h", "--help", "help":
 		usage()
 	case "-v", "--version", "version":
-		fmt.Println("tssh-db", version)
+		fmt.Println("tssh-db", version.Value)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown subcommand: %s\n\n", rest[0])
 		usage()
@@ -62,5 +61,5 @@ Subcommands:
   redis <name|id>                     直连 Redis (built-in RESP client)
   rds ls / info <id>                  RDS 实例管理
   rds <name|id> [-u<user>]            直连 RDS (built-in MySQL client)
-`, version)
+`, version.Value)
 }

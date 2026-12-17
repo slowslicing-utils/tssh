@@ -10,8 +10,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/wangxiuwen/tssh/internal/core"
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/core"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // Events wraps `kubectl get events` on the jump, orders by time, lets you

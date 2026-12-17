@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -14,8 +15,8 @@ import (
 	"github.com/gorilla/websocket"
 	"golang.org/x/term"
 
-	"github.com/wangxiuwen/tssh/internal/aliyun"
-	"github.com/wangxiuwen/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/aliyun"
+	"github.com/slowslicing-utils/tssh/internal/model"
 )
 
 // wsSafeWrite serializes WriteMessage calls on a shared *websocket.Conn.
@@ -155,6 +156,23 @@ func encodeAxtMessage(msg *AxtMessage) []byte {
 	return buf
 }
 
+func validSessionURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "wss" && u.User == nil && u.Fragment == "" &&
+		strings.HasSuffix(strings.ToLower(u.Hostname()), ".aliyuncs.com") && (u.Port() == "" || u.Port() == "443")
+}
+
+func dialSession(raw string) (*websocket.Conn, error) {
+	if !validSessionURL(raw) {
+		return nil, fmt.Errorf("拒绝未加密或非阿里云的会话地址")
+	}
+	conn, _, err := websocket.DefaultDialer.Dial(raw, nil)
+	if err != nil {
+		return nil, fmt.Errorf("加密会话握手失败，请检查网络和证书")
+	}
+	return conn, nil
+}
+
 // ConnectSession establishes an interactive terminal via StartTerminalSession + WebSocket
 func ConnectSession(config *model.Config, instanceID string) error {
 	client, err := aliyun.NewClient(config)
@@ -167,7 +185,7 @@ func ConnectSession(config *model.Config, instanceID string) error {
 		return err
 	}
 
-	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	conn, err := dialSession(wsURL)
 	if err != nil {
 		return fmt.Errorf("websocket failed: %w", err)
 	}
@@ -310,7 +328,7 @@ func ConnectSessionWithCommand(config *model.Config, instanceID string, command 
 		return err
 	}
 
-	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	conn, err := dialSession(wsURL)
 	if err != nil {
 		return fmt.Errorf("websocket failed: %w", err)
 	}
@@ -477,10 +495,12 @@ func PortForward(config *model.Config, instanceID string, localPort, remotePort 
 			defer localConn.Close()
 			wsURL, _, _, err := client.StartPortForwardSession(instanceID, remotePort)
 			if err != nil {
+				fmt.Fprintln(os.Stderr, "无法创建转发会话，请检查授权、云助手和端口")
 				return
 			}
-			wsConn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+			wsConn, err := dialSession(wsURL)
 			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
 				return
 			}
 			defer wsConn.Close()

@@ -5,15 +5,14 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"strconv"
 	"strings"
 	"text/tabwriter"
 
-	"github.com/wangxiuwen/tssh/internal/aliyun"
-	"github.com/wangxiuwen/tssh/internal/core"
-	"github.com/wangxiuwen/tssh/internal/model"
-	"github.com/wangxiuwen/tssh/internal/session"
-	"github.com/wangxiuwen/tssh/internal/shared"
+	"github.com/slowslicing-utils/tssh/internal/aliyun"
+	"github.com/slowslicing-utils/tssh/internal/core"
+	"github.com/slowslicing-utils/tssh/internal/model"
+	"github.com/slowslicing-utils/tssh/internal/session"
+	"github.com/slowslicing-utils/tssh/internal/shared"
 )
 
 // appRuntime is set via Redis(rt, args) — the Arms-style entry point.
@@ -258,31 +257,15 @@ func cmdRedisConnect(args []string) {
 	aliyunClient, err := aliyun.NewClient(config)
 	shared.Fatal(err, "create client")
 
-	socatPort := 19900
-	socatCmd := fmt.Sprintf("nohup socat TCP-LISTEN:%d,fork,reuseaddr TCP:'%s':%d &>/dev/null & echo $!", socatPort, shared.ShellQuote(found.ConnectionDomain), remotePort)
-	result, err := aliyunClient.RunCommand(jumpHost.ID, socatCmd, 10)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "⚙️  安装 socat...")
-		aliyunClient.RunCommand(jumpHost.ID, "which socat || (apt-get install -y socat 2>/dev/null || yum install -y socat 2>/dev/null)", 30)
-		result, err = aliyunClient.RunCommand(jumpHost.ID, socatCmd, 10)
-		shared.Fatal(err, "start socat")
-	}
-	socatPid := strings.TrimSpace(shared.DecodeOutput(result.Output))
-	if _, convErr := strconv.Atoi(socatPid); convErr != nil {
-		socatPid = ""
-	}
-
-	defer func() {
-		if socatPid != "" {
-			aliyunClient.RunCommand(jumpHost.ID, fmt.Sprintf("kill %s 2>/dev/null", socatPid), 5)
-		}
-	}()
+	socatPort, _, cleanup, err := session.SetupSocatRelay(aliyunClient, jumpHost.ID, found.ConnectionDomain, remotePort)
+	shared.Fatal(err, "启动中转")
+	defer cleanup()
 
 	// 4. Start local port forward to ECS socat port
 	stop, err := session.StartPortForwardBgWithCancel(config, jumpHost.ID, localPort, socatPort)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "❌ 端口转发失败: %v\n", err)
-		os.Exit(1)
+		return
 	}
 	defer stop()
 
