@@ -111,7 +111,7 @@ func candidates(args []string) []string {
 		case "completion":
 			return []string{"zsh", "bash"}
 		case "tunnel":
-			return []string{"start", "list", "stop"}
+			return strings.Fields("add edit delete list info status start restart stop help")
 		case "arms":
 			return strings.Fields(groups["tssh-arms"])
 		case "redis", "rds":
@@ -128,20 +128,48 @@ func candidates(args []string) []string {
 			return nil
 		}
 	}
-	if cmd == "tunnel" && len(words) == 2 {
-		switch words[1] {
-		case "stop":
-			ids := []string{"all"}
-			for _, entry := range loadTunnels() {
-				ids = append(ids, entry.ID)
-			}
-			return ids
-		case "start":
-			return append(hosts(), "-L")
+	if cmd == "tunnel" && len(words) > 1 {
+		dir, err := tunnelDir(config.Resolve(profile))
+		if err != nil {
+			return nil
 		}
-	}
-	if cmd == "tunnel" && len(words) == 3 && words[1] == "start" && words[2] != "-L" {
-		return []string{"-L"}
+		ps, _ := presetsAt(dir)
+		runs, _ := activeTunnels(dir)
+		var names []string
+		for _, p := range ps {
+			names = append(names, p.Name)
+		}
+		if len(words) == 2 {
+			switch words[1] {
+			case "start":
+				return append(names, hosts()...)
+			case "info", "status", "stop":
+				if words[1] == "stop" {
+					names = append(names, "all")
+				}
+				for _, r := range runs {
+					names = append(names, r.ID)
+				}
+				return names
+			case "edit", "restart", "delete":
+				return names
+			}
+		}
+		if words[len(words)-1] == "-L" {
+			return nil
+		}
+		switch words[1] {
+		case "add":
+			if len(words) == 3 {
+				return hosts()
+			}
+			return []string{"-L"}
+		case "edit":
+			return append([]string{"-L", "--rename"}, hosts()...)
+		case "start":
+			return []string{"-L"}
+		}
+		return nil
 	}
 	return hosts()
 }

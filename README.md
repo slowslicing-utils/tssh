@@ -10,13 +10,13 @@
 
 ### 下载与校验
 
-打开 [最新正式版](https://github.com/slowslicing-utils/tssh/releases/latest)，下载表中对应的文件和同一版本的 `SHA256SUMS`。文件名里的 `v1.0.0` 是示例。若[发布列表](https://github.com/slowslicing-utils/tssh/releases)为空，说明尚未发布预编译包。GitHub 自动生成的源码压缩包不包含可执行文件。
+打开 [最新正式版](https://github.com/slowslicing-utils/tssh/releases/latest)，下载表中对应的文件和同一版本的 `SHA256SUMS`。文件名里的 `v1.0.1` 是示例。若[发布列表](https://github.com/slowslicing-utils/tssh/releases)为空，说明尚未发布预编译包。GitHub 自动生成的源码压缩包不包含可执行文件。
 
 | 系统 | x86-64（Intel / AMD） | ARM64（含 Apple 芯片） |
 |---|---|---|
-| macOS | `tssh-v1.0.0-darwin-amd64.tar.gz` | `tssh-v1.0.0-darwin-arm64.tar.gz` |
-| Linux | `tssh-v1.0.0-linux-amd64.tar.gz` | `tssh-v1.0.0-linux-arm64.tar.gz` |
-| Windows | `tssh-v1.0.0-windows-amd64.zip` | `tssh-v1.0.0-windows-arm64.zip` |
+| macOS | `tssh-v1.0.1-darwin-amd64.tar.gz` | `tssh-v1.0.1-darwin-arm64.tar.gz` |
+| Linux | `tssh-v1.0.1-linux-amd64.tar.gz` | `tssh-v1.0.1-linux-arm64.tar.gz` |
+| Windows | `tssh-v1.0.1-windows-amd64.zip` | `tssh-v1.0.1-windows-arm64.zip` |
 
 每包包含中文说明、许可证和五个命令。日常使用只需安装 `tssh`，其余四个是按功能拆分的独立入口。
 
@@ -25,7 +25,7 @@
 ```sh
 (
   set -eu
-  file=tssh-v1.0.0-darwin-arm64.tar.gz
+  file=tssh-v1.0.1-darwin-arm64.tar.gz
   expected=$(awk -v f="$file" '$2==f {print $1}' SHA256SUMS)
   test -n "$expected" && test "$expected" = "$(shasum -a 256 "$file" | awk '{print $1}')" || exit 1
   tmp=$(mktemp -d)
@@ -40,7 +40,7 @@
 
 确保 `~/.local/bin` 在 `PATH` 中。若 Linux 没有 `shasum`，可用 `sha256sum "$file"` 计算后与清单逐字比对。
 
-**Windows** 在 PowerShell 中用 `Get-FileHash .\tssh-v1.0.0-windows-amd64.zip -Algorithm SHA256` 计算校验值。确认与清单中相同文件名的值一致后解压，把 `tssh.exe` 放入用户目录下的程序文件夹，例如 `%LOCALAPPDATA%\Programs\tssh`，将该文件夹加入用户 `Path`。重新打开终端执行 `tssh version`。
+**Windows** 在 PowerShell 中用 `Get-FileHash .\tssh-v1.0.1-windows-amd64.zip -Algorithm SHA256` 计算校验值。确认与清单中相同文件名的值一致后解压，把 `tssh.exe` 放入用户目录下的程序文件夹，例如 `%LOCALAPPDATA%\Programs\tssh`，将该文件夹加入用户 `Path`。重新打开终端执行 `tssh version`。
 
 **升级** 也从发布页下载并校验。退出旧隧道，备份旧程序，核对实际安装路径后替换。内置在线更新已禁用。发布包提供完整性校验，不包含开发者签名或 macOS 公证。
 
@@ -104,6 +104,28 @@ tssh tunnel list
 tssh tunnel stop 隧道ID
 ```
 
+### 批量转发与隧道预设
+
+临时使用时执行 `tssh -N -L 15432:5432 -L 16379:6379 my-server`，按 Ctrl+C 一起关闭。经常使用的映射可以保存为预设。先用 `tssh sync` 同步实例名，也可以直接填完整实例 ID。
+
+```sh
+tssh tunnel add dev my-server -L 15432:5432 -L 16379:6379
+tssh tunnel list
+tssh tunnel info dev
+tssh tunnel start dev
+tssh tunnel status dev
+tssh tunnel edit dev -L 15432:5432 -L 16379:6379 -L 18080:8080
+tssh tunnel restart dev
+tssh tunnel stop dev
+tssh tunnel edit dev --rename dev-db
+tssh tunnel delete dev-db
+```
+
+- `edit` 可更换目标实例。指定 `-L` 时会替换整组映射，请列全要保留的端口。保存不会中断连接，用 `info` 比对已保存和正在使用的配置。重启会先停止旧监听，再应用新配置，端口冲突时需解决冲突后重新启动。
+- 预设按账号名保存在 `~/.tssh/tunnels/<账号名>/presets.json`。可用 `tssh --profile work tunnel list` 查看指定账号。请先停止隧道再改名或删除账号，预设不会随账号迁移。预设改名或删除前也需要停止，删除需确认。
+- 启动时任一端口被占用会撤销本次整组监听。首次连接端口时才建立云端会话。用 `status` 查看本地监听和最近的会话错误，远端服务可用性需用对应客户端验证。旧版未登记的进程需先核实归属及连接情况，再手动停止。
+- 用 `tssh tunnel help` 查看全部操作，在操作后按 Tab 补全预设名。用 `tssh tunnel stop all` 停止当前账号下所有新版隧道。
+
 后台隧道仅支持目标实例本机端口。前台跨主机转发会在跳板机执行远程命令，需预装 `socat`。代理功能需要 `microsocks`。程序不会自动安装远端软件。
 
 ## 更多命令
@@ -122,9 +144,11 @@ tssh tunnel stop 隧道ID
 
 ## 开发与发布
 
-开发需要 Go 1.24 或更新版本。克隆本仓库后执行 `make build`，用 `make vet test` 检查。使用 Bash、tar、zip 和 shasum 执行 `make package VERSION=v1.0.0`，输出位于 `dist/v1.0.0/`。
+开发需要 Go 1.24 或更新版本。克隆本仓库后执行 `make build`，用 `make vet test` 检查。使用 Bash、tar、zip 和 shasum 执行 `make package VERSION=v1.0.1`，输出位于 `dist/v1.0.1/`。
 
-维护者在 [手动发布](https://github.com/slowslicing-utils/tssh/actions/workflows/release.yml) 中点击 **Run workflow**，从分支下拉框选择形如 `v1.0.0` 的版本分支后运行。工作流按触发时的提交构建，把分支名写入全部程序，校验后创建同名标签并发布六个压缩包与 `SHA256SUMS`。推送分支不会自动发布。已有同名标签指向其他提交时会停止，不覆盖历史版本。
+先在 [更新日志](CHANGELOG.md) 中维护与分支名一致的二级标题，例如 `## v1.0.1`。打包会检查该章节唯一且非空，提取为 `RELEASE_NOTES.md` 作为发布正文，并把完整日志放入每个压缩包。
+
+维护者在 [手动发布](https://github.com/slowslicing-utils/tssh/actions/workflows/release.yml) 中点击 **Run workflow**，从分支下拉框选择形如 `v1.0.1` 的版本分支后运行。工作流按触发时的提交构建，把分支名写入全部程序，校验后创建同名标签并发布六个压缩包、`RELEASE_NOTES.md` 与 `SHA256SUMS`。推送分支不会自动发布。已有同名标签指向其他提交时会停止，不覆盖历史版本。
 
 ## 来源与许可
 

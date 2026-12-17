@@ -3,13 +3,10 @@ package session
 import (
 	"encoding/binary"
 	"fmt"
-	"net"
 	"net/url"
 	"os"
-	"os/signal"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -461,73 +458,4 @@ func ConnectSessionWithCommand(config *model.Config, instanceID string, command 
 
 	<-done
 	return nil
-}
-
-// PortForward via StartTerminalSession with PortNumber
-func PortForward(config *model.Config, instanceID string, localPort, remotePort int) error {
-	client, err := aliyun.NewClient(config)
-	if err != nil {
-		return err
-	}
-
-	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", localPort))
-	if err != nil {
-		return fmt.Errorf("listen failed: %w", err)
-	}
-	defer listener.Close()
-
-	fmt.Printf("📡 端口转发: 127.0.0.1:%d → remote:%d\n", localPort, remotePort)
-	fmt.Println("Press Ctrl+C to stop")
-
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
-	go func() {
-		<-sigCh
-		listener.Close()
-	}()
-
-	for {
-		localConn, err := listener.Accept()
-		if err != nil {
-			return nil
-		}
-		go func() {
-			defer localConn.Close()
-			wsURL, _, _, err := client.StartPortForwardSession(instanceID, remotePort)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "无法创建转发会话，请检查授权、云助手和端口")
-				return
-			}
-			wsConn, err := dialSession(wsURL)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				return
-			}
-			defer wsConn.Close()
-
-			ch := make(chan struct{}, 2)
-			go func() {
-				buf := make([]byte, 32768)
-				for {
-					n, err := localConn.Read(buf)
-					if err != nil {
-						break
-					}
-					wsConn.WriteMessage(websocket.BinaryMessage, buf[:n])
-				}
-				ch <- struct{}{}
-			}()
-			go func() {
-				for {
-					_, msg, err := wsConn.ReadMessage()
-					if err != nil {
-						break
-					}
-					localConn.Write(msg)
-				}
-				ch <- struct{}{}
-			}()
-			<-ch
-		}()
-	}
 }

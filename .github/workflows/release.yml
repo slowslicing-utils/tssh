@@ -63,7 +63,8 @@ jobs:
           set -euo pipefail
           version="$GITHUB_REF_NAME"
           files=(tssh-"$version"-{darwin,linux}-{amd64,arm64}.tar.gz tssh-"$version"-windows-{amd64,arm64}.zip)
-          sha256sum "${files[@]}" | diff - SHA256SUMS
+          test -s RELEASE_NOTES.md
+          sha256sum "${files[@]}" RELEASE_NOTES.md | diff - SHA256SUMS
           repo="$GITHUB_REPOSITORY"
           refs=$(gh api "repos/$repo/git/matching-refs/tags/$version" --paginate --jq '.[] | [.ref,.object.sha] | @tsv')
           existing=$(awk -v tag="refs/tags/$version" '$1 == tag {print $2}' <<< "$refs")
@@ -75,5 +76,4 @@ jobs:
             gh api -X POST "repos/$repo/git/refs" -f ref="refs/tags/$version" -f sha="$GITHUB_SHA"
           fi
           gh release create "$version" --repo "$repo" --verify-tag --title "$version" \
-            --notes "按操作系统和处理器架构选择压缩包。每包包含五个命令、中文说明和许可文件。安装前请按 SHA256SUMS 核对校验值。" \
-            "${files[@]}" SHA256SUMS
+            --notes-file RELEASE_NOTES.md "${files[@]}" SHA256SUMS RELEASE_NOTES.md

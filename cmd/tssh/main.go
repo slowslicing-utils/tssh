@@ -133,22 +133,8 @@ func main() {
 		cmdDoctor()
 	case "update":
 		cmdUpdate()
-	case "_portforward":
-		// Internal: daemon mode for tunnel, args: <instanceID> <localPort> <remotePort>
-		if len(filteredArgs) < 4 {
-			os.Exit(1)
-		}
-		cfg := mustLoadConfig()
-		lp, lerr := strconv.Atoi(filteredArgs[2])
-		rp, rerr := strconv.Atoi(filteredArgs[3])
-		if lerr != nil || rerr != nil || lp <= 0 || lp > 65535 || rp <= 0 || rp > 65535 {
-			fmt.Fprintf(os.Stderr, "portforward: invalid ports %q/%q\n", filteredArgs[2], filteredArgs[3])
-			os.Exit(1)
-		}
-		if err := PortForward(cfg, filteredArgs[1], lp, rp); err != nil {
-			fmt.Fprintf(os.Stderr, "portforward: %v\n", err)
-			os.Exit(1)
-		}
+	case "_tunnel-worker":
+		fatal(runWorker(), "后台隧道")
 	case "ssh-config":
 		cmdSSHConfig()
 	case "profiles":
@@ -168,8 +154,11 @@ func main() {
 		target, localForward, command, timeout := parseSSHArgs(filteredArgs)
 
 		if target != "" {
-			if localForward != "" {
-				cmdPortForward(target, localForward)
+			if len(localForward) > 0 {
+				if len(command) != 0 {
+					fatalMsg("转发模式不接受额外命令")
+				}
+				fatal(cmdPortForward(target, localForward), "端口转发")
 			} else if len(command) > 0 {
 				cmdRemoteExec(target, strings.Join(command, " "), timeout)
 			} else {
@@ -177,10 +166,10 @@ func main() {
 			}
 		} else {
 			// No target found — maybe all args were flags; launch interactive selector
-			if localForward == "" {
+			if len(localForward) == 0 {
 				cmdConnect("")
 			} else {
-				printUsage()
+				fatalMsg("请指定转发目标实例")
 			}
 		}
 	}
@@ -189,7 +178,7 @@ func main() {
 // parseSSHArgs parses SSH-compatible flags from the argument list.
 // Recognized flags are silently consumed; -L is captured for port forwarding.
 // Remaining positional args become target and command.
-func parseSSHArgs(args []string) (target, localForward string, command []string, timeout int) {
+func parseSSHArgs(args []string) (target string, localForward, command []string, timeout int) {
 	timeout = 60
 	if v := os.Getenv("TSSH_DEFAULT_TIMEOUT"); v != "" {
 		if t, err := parseTimeoutSec(v); err == nil {
@@ -230,8 +219,11 @@ func parseSSHArgs(args []string) (target, localForward string, command []string,
 			}
 			return
 		case arg == "-L":
+			if i+1 >= len(args) {
+				fatalMsg("-L 缺少端口映射")
+			}
 			if i+1 < len(args) {
-				localForward = args[i+1]
+				localForward = append(localForward, args[i+1])
 				i++
 			}
 		case arg == "--timeout":
@@ -272,6 +264,7 @@ func printUsage() {
   tssh <name>                       连接到指定机器
   tssh <name> <command>             远程执行命令
   tssh -L <port> <name>             端口转发 (简写: 同端口)
+  tssh -N -L 15432:5432 -L 16379:6379 <实例>  同时转发多个端口
   tssh -L <local>:<host>:<remote> <name>   端口转发 (完整)
 
 全局选项:
@@ -292,7 +285,7 @@ func printUsage() {
   tssh diff -g <pat> <cmd>         多机输出对比
   tssh stop/start/reboot [-y] <name>   实例生命周期 (stop/reboot 默认二次确认, -y 跳过)
   tssh top [-g <pat>]              实时监控面板
-  tssh tunnel start/list/stop      持久化隧道管理
+  tssh tunnel help                 预设管理、查看状态、启动、停止和重启
   tssh web [--port <port>] [--token <tok>] [--bind 0.0.0.0]  Web 管理面板
                                    默认只绑 127.0.0.1; --bind 非本地时必须有 --token
   tssh redis ls [-j]               列出 Redis 实例

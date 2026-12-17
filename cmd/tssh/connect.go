@@ -3,8 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"strconv"
-	"strings"
 )
 
 // requireRunning 拦截 Stopped/Starting/Stopping 等状态; Cloud Assistant 反向通道
@@ -59,65 +57,4 @@ func cmdRemoteExec(target, command string, timeout int) {
 
 	fmt.Print(decodeOutput(result.Output))
 	os.Exit(result.ExitCode)
-}
-
-// cmdPortForward handles -L port forwarding with REMOTE HOST support
-// Supports syntax sugar:
-//
-//	-L 3306           → 3306:localhost:3306
-//	-L 3306:dbhost    → 3306:dbhost:3306
-//	-L 3306:dbhost:5432 → full form
-func cmdPortForward(target, spec string) {
-	parts := strings.SplitN(spec, ":", 3)
-	switch len(parts) {
-	case 1:
-		// -L 3306 → 3306:localhost:3306
-		parts = []string{parts[0], "localhost", parts[0]}
-	case 2:
-		// -L 3306:dbhost → 3306:dbhost:3306
-		parts = []string{parts[0], parts[1], parts[0]}
-	case 3:
-		// full form, keep as is
-	default:
-		fmt.Fprintln(os.Stderr, "❌ 格式: -L <port> 或 -L <local>:<host>:<remote>")
-		os.Exit(1)
-	}
-
-	localPort, err := strconv.Atoi(parts[0])
-	fatal(err, "invalid local port")
-	if localPort <= 0 || localPort > 65535 {
-		fmt.Fprintf(os.Stderr, "❌ 本地端口超出范围 (1-65535): %d\n", localPort)
-		os.Exit(1)
-	}
-	remoteHost := parts[1]
-	remotePort, err := strconv.Atoi(parts[2])
-	fatal(err, "invalid remote port")
-	if remotePort <= 0 || remotePort > 65535 {
-		fmt.Fprintf(os.Stderr, "❌ 远程端口超出范围 (1-65535): %d\n", remotePort)
-		os.Exit(1)
-	}
-
-	cache := getCache()
-	inst := resolveInstanceOrExit(cache, target)
-	requireRunning(inst, "端口转发")
-
-	config := mustLoadConfig()
-
-	fmt.Printf("🔗 %s (%s)\n", inst.Name, inst.ID)
-	fmt.Printf("📡 端口转发: 127.0.0.1:%d → %s:%d\n", localPort, remoteHost, remotePort)
-
-	if remoteHost == "localhost" || remoteHost == "127.0.0.1" {
-		fatal(startNativePortForward(config, inst.ID, localPort, remotePort), "portforward")
-	} else {
-		fmt.Fprintf(os.Stderr, "📡 通过 %s 中转到 %s:%d\n", inst.Name, remoteHost, remotePort)
-
-		client, err := NewAliyunClient(config)
-		fatal(err, "create client")
-
-		socatPort, _, cleanup, err := setupSocatRelay(client, inst.ID, remoteHost, remotePort)
-		fatal(err, "启动中转")
-		err = startNativePortForward(config, inst.ID, localPort, socatPort)
-		cleanup()
-		fatal(err, "portforward")
-	}
 }
